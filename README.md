@@ -13,7 +13,6 @@ Privacy policy: https://coolworkx.github.io/presyo3d/privacy.html (also in-app: 
 - markup = (core + failure) × markup % (default), or core × markup % (option in Settings)
 - extras (packaging, 2 accessories, paint, adhesives, shipping, 3D modeling) are added at cost with no margin
 - unit price is rounded up to ₱1/₱5/₱10; total = unit × qty
-- Checked against two reference samples during development (₱249.45 and ₱827 results).
 
 ## Defaults
 - Electricity ₱15.06/kWh (Meralco typical household, Oct 2026)
