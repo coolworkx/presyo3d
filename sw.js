@@ -1,18 +1,51 @@
-// Minimal offline cache: app shell is cached on first visit.
-const CACHE = "presyo3d-v1";
-self.addEventListener("install", (e) => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
-self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
+// Offline support: saves the whole app on the FIRST visit, then serves it without internet.
+const CACHE = "presyo3d-v2";
+const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
+
+// On install: save the page, then every script, style and icon it links to.
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const res = await fetch("./", { cache: "no-store" });
+      const html = await res.clone().text();
+      await cache.put("./", res);
+      const assets = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
+      await cache.addAll([...new Set([...assets, "./privacy.html", "./icon.svg", "./manifest.webmanifest"])]);
+      await self.skipWaiting();
+    })().catch(() => self.skipWaiting())
+  );
+});
+
+// On activate: remove old saved versions, take control right away.
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+      await self.clients.claim();
+    })()
+  );
+});
+
+// Every request: try the internet first (to get updates), fall back to the saved copy.
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  const same = url.origin === location.origin;
+  if (!same && !FONT_HOSTS.includes(url.hostname)) return;
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE);
       try {
-        const res = await fetch(e.request);
-        if (res.ok && new URL(e.request.url).origin === location.origin) cache.put(e.request, res.clone());
+        const res = await fetch(req);
+        if (res.ok || res.type === "opaque") cache.put(req, res.clone());
         return res;
       } catch {
-        return (await cache.match(e.request)) || Response.error();
+        const hit = (await cache.match(req, { ignoreSearch: true })) ||
+          (req.mode === "navigate" ? await cache.match("./") : undefined);
+        return hit || Response.error();
       }
-    })
+    })()
   );
 });
